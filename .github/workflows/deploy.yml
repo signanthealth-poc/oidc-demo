@@ -55,18 +55,29 @@ jobs:
         tenant-id: ${{ secrets.AZURE_TENANT_ID }}
         subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
 
+    - name: Setup Terraform
+      uses: hashicorp/setup-terraform@v3
+      with:
+        terraform_version: "1.6.0"
+
     - name: Deploy Infrastructure
       run: |
         cd terraform
         
-        # Initialize Terraform
+        # Initialize Terraform (using local backend for demo)
         terraform init
+        
+        # Validate configuration
+        terraform validate
         
         # Plan deployment
         terraform plan -var="app_name=${{ env.AZURE_WEBAPP_NAME }}" -out=tfplan
         
         # Apply infrastructure changes
         terraform apply -auto-approve tfplan
+        
+        # Show outputs
+        terraform output
 
     - name: Deploy to Azure Web App
       uses: azure/webapps-deploy@v2
