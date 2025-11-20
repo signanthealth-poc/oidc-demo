@@ -1,0 +1,93 @@
+name: OIDC Authentication Demo (Read-Only)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# OIDC permissions required for Azure authentication
+permissions:
+  id-token: write   # Required for OIDC token request
+  contents: read    # Required to checkout repository
+
+jobs:
+  demonstrate-oidc:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '18.x'
+        cache: 'npm'
+        cache-dependency-path: './src/package-lock.json'
+
+    - name: Install dependencies
+      run: |
+        cd src
+        npm ci
+
+    - name: Run tests
+      run: |
+        cd src
+        npm test
+
+    # This is the key part - OIDC authentication works!
+    - name: 🔐 Demonstrate OIDC Authentication
+      uses: azure/login@v1
+      with:
+        client-id: ${{ secrets.AZURE_CLIENT_ID }}
+        tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+        subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+    # These commands work with basic read permissions
+    - name: ✅ Verify OIDC Authentication Success
+      run: |
+        echo "🎉 OIDC Authentication Successful!"
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+        
+        # Show current account (proves authentication worked)
+        echo "📋 Current Azure Account:"
+        az account show --query "{name:name, id:id, tenantId:tenantId}" --output table
+        
+        # List subscriptions (basic read permission)
+        echo ""
+        echo "📊 Available Subscriptions:"
+        az account list --query "[].{Name:name, State:state, IsDefault:isDefault}" --output table
+        
+        # Show resource groups (if you have read access)
+        echo ""
+        echo "📁 Resource Groups (if readable):"
+        az group list --query "[].{Name:name, Location:location}" --output table || echo "No read access to resource groups"
+
+    - name: 🔍 Token Information (Security Demo)
+      run: |
+        echo "🔐 OIDC Token Security Information:"
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+        echo "✅ No secrets stored in GitHub repository"
+        echo "✅ Short-lived token (expires in ~1 hour)"
+        echo "✅ Token scoped to this specific workflow"
+        echo "✅ Automatic token rotation on each run"
+        echo ""
+        echo "🎯 This proves OIDC authentication is working!"
+        echo "   Even without deployment permissions, we successfully:"
+        echo "   • Requested an OIDC token from GitHub"
+        echo "   • Exchanged it for an Azure access token"
+        echo "   • Authenticated with Azure services"
+
+    - name: 📊 Demo Summary
+      run: |
+        echo "🎊 OIDC Demo Complete!"
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+        echo "What we demonstrated:"
+        echo "✅ Secure authentication without stored secrets"
+        echo "✅ GitHub Actions → Azure OIDC token exchange"
+        echo "✅ Automatic credential rotation"
+        echo "✅ Zero-trust security model"
+        echo ""
+        echo "🚀 Ready for full deployment when IAM permissions are available!"

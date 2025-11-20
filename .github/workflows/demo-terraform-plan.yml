@@ -1,0 +1,56 @@
+name: OIDC + Terraform Plan Demo
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  terraform-plan-demo:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Setup Terraform
+      uses: hashicorp/setup-terraform@v3
+      with:
+        terraform_version: 1.5.0
+
+    - name: 🔐 OIDC Authentication to Azure
+      uses: azure/login@v1
+      with:
+        client-id: ${{ secrets.AZURE_CLIENT_ID }}
+        tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+        subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+    - name: 📋 Terraform Plan (Read-Only Demo)
+      run: |
+        cd terraform
+        
+        echo "🏗️ Initializing Terraform..."
+        terraform init
+        
+        echo ""
+        echo "📊 Planning infrastructure (no deployment)..."
+        terraform plan -var="app_name=oidc-demo-readonly" -out=tfplan
+        
+        echo ""
+        echo "✅ Terraform plan completed successfully!"
+        echo "🎯 This shows OIDC authentication works for infrastructure planning"
+        echo "💡 With proper IAM permissions, this would deploy the resources"
+
+    - name: 🎉 Success Summary
+      run: |
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+        echo "🎊 OIDC + Infrastructure Demo Complete!"
+        echo "━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━"
+        echo "✅ OIDC authentication successful"
+        echo "✅ Terraform initialized and planned"
+        echo "✅ No secrets stored in repository"
+        echo "✅ Ready for deployment with proper permissions"

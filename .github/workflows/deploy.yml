@@ -1,0 +1,91 @@
+name: Deploy to Azure using OIDC
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+# OIDC permissions required for Azure authentication
+permissions:
+  id-token: write   # Required for OIDC token request
+  contents: read    # Required to checkout repository
+
+env:
+  AZURE_WEBAPP_NAME: oidc-demo-app
+  AZURE_WEBAPP_PACKAGE_PATH: './src'
+  NODE_VERSION: '18.x'
+
+jobs:
+  build-and-deploy:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Setup Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: ${{ env.NODE_VERSION }}
+        cache: 'npm'
+        cache-dependency-path: './src/package-lock.json'
+
+    - name: Install dependencies
+      run: |
+        cd src
+        npm ci
+
+    - name: Run tests
+      run: |
+        cd src
+        npm test
+
+    - name: Build application
+      run: |
+        cd src
+        npm run build --if-present
+
+    # Authenticate using OIDC - no secrets needed!
+    - name: Azure Login using OIDC
+      uses: azure/login@v1
+      with:
+        client-id: ${{ secrets.AZURE_CLIENT_ID }}
+        tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+        subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+    - name: Deploy Infrastructure
+      run: |
+        cd terraform
+        
+        # Initialize Terraform
+        terraform init
+        
+        # Plan deployment
+        terraform plan -var="app_name=${{ env.AZURE_WEBAPP_NAME }}" -out=tfplan
+        
+        # Apply infrastructure changes
+        terraform apply -auto-approve tfplan
+
+    - name: Deploy to Azure Web App
+      uses: azure/webapps-deploy@v2
+      with:
+        app-name: ${{ env.AZURE_WEBAPP_NAME }}
+        package: ${{ env.AZURE_WEBAPP_PACKAGE_PATH }}
+
+    - name: Application Health Check
+      run: |
+        # Wait for deployment to complete
+        sleep 30
+        
+        # Check if application is responding
+        response=$(curl -s -o /dev/null -w "%{http_code}" https://${{ env.AZURE_WEBAPP_NAME }}.azurewebsites.net)
+        
+        if [ $response -eq 200 ]; then
+          echo "✅ Application deployed successfully!"
+          echo "🌐 Visit: https://${{ env.AZURE_WEBAPP_NAME }}.azurewebsites.net"
+        else
+          echo "❌ Application health check failed. Status code: $response"
+          exit 1
+        fi
